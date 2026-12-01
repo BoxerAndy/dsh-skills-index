@@ -9,6 +9,8 @@ A **Skills** button beside the DeepSeek Harness composer. It opens a searchable 
 - Filter by source (Personal, Built-in, Plugin, Codex) or by groups you define; search by name or description.
 - Click a card to read the full `SKILL.md`.
 
+Sources: **Personal** is your own skill folders (`~/.agents/skills`, `~/.dsh/skills`); **Built-in** ships with DSH itself; **Plugin** comes from an installed third-party plugin; **Codex** is `~/.codex/skills`.
+
 Read-only. It does not edit files, call a model, or send anything off the machine. Its routes require the same sign-in as the DSH Web UI.
 
 ## Install
@@ -58,6 +60,8 @@ MIT
 - 另外列出 `~/.codex/skills` 里 DSH 没有的 `SKILL.md`。
 - 按来源（个人、内置、插件、Codex）或自定义分组筛选，按名称和说明搜索。
 - 点卡片查看完整 `SKILL.md`。
+
+来源含义：**个人**是你自己的 skill 目录（`~/.agents/skills`、`~/.dsh/skills`）；**内置**是 DSH 自带的；**插件**来自已安装的第三方插件；**Codex** 是 `~/.codex/skills`。
 
 只读：不改文件、不调用模型、不外发数据。接口需要与 DSH Web 界面相同的登录态。
 

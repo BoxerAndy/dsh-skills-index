@@ -26,11 +26,18 @@ function tildify(path) {
   return path === HOME || path.startsWith(HOME + sep) ? "~" + path.slice(HOME.length) : path;
 }
 
-/** Map a registry SkillSource to one of the browser's source groups. */
-function sourceGroup(source) {
+/**
+ * Map a registry skill to one of the browser's source groups.
+ * `bundled` only means "shipped inside some package", so DSH's own skills are
+ * told apart from third-party plugin skills by location: official packages live
+ * under `@deepseek-ai/`, and DSH's built-in runtime skills carry no file path.
+ */
+function sourceGroup(skill) {
+  const source = skill.source;
   if (source === "user-agents" || source === "user-dsh") return "personal";
   if (source === "project-agents" || source === "project-dsh") return "project";
-  if (source === "bundled" || source === "custom") return "builtin";
+  const path = String(skill.path || (skill.resourceBase && skill.resourceBase.path) || "").replace(/\\/g, "/");
+  if (!path || path.includes("/node_modules/@deepseek-ai/")) return "builtin";
   return "plugin";
 }
 
@@ -126,7 +133,8 @@ export function apply(ctx, config = {}) {
   async function withView(host, read) {
     const presets = host.get("agentPresets");
     if (!presets || typeof presets.acquireScope !== "function") return read({});
-    const lease = await presets.acquireScope();
+    let lease;
+    try { lease = await presets.acquireScope(); } catch { return read({}); }
     try { return await read({ scope: lease.key }); } finally { await lease[Symbol.asyncDispose](); }
   }
 
@@ -136,7 +144,7 @@ export function apply(ctx, config = {}) {
     const items = registered.map((skill) => ({
       name: skill.name,
       description: skill.description || "",
-      source: sourceGroup(skill.source),
+      source: sourceGroup(skill),
       group: groupOf(skill.name),
       path: tildify(skill.path || (skill.resourceBase && skill.resourceBase.kind === "directory" ? skill.resourceBase.path : ""))
     }));
