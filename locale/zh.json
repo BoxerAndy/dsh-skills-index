@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Skills 浏览器",
+    "description": "在输入框旁加一个 Skills 按钮。列出默认 agent 预设能加载的全部 skill，以及 ~/.codex/skills 里 DSH 没有的 SKILL.md；可按来源（个人、内置、插件、Codex）或自定义分组筛选，按名称和说明搜索。点卡片直接读 SKILL.md 原文。只读，不改文件，不调用模型。"
+  }
+}
