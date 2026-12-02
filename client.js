@@ -51,6 +51,22 @@ window.__ModuleLoader__.load({
       if (t[source] && typeof t[source] === "string") return t[source];
       return source ? source.charAt(0).toUpperCase() + source.slice(1) : "";
     }
+    /** SKILL.md frontmatter (name/description) is shown as a header; the body keeps its Markdown. */
+    function splitDoc(raw) {
+      const text = String(raw || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+      const meta = {};
+      if (!text.startsWith("---\n")) return { meta, body: text };
+      const end = text.indexOf("\n---", 3);
+      if (end === -1) return { meta, body: text };
+      for (const line of text.slice(4, end).split("\n")) {
+        const match = /^([A-Za-z0-9_.-]+):\s*(.*)$/.exec(line);
+        if (!match) continue;
+        const value = match[2].trim().replace(/^["']|["']$/g, "");
+        if (value) meta[match[1]] = value;
+      }
+      return { meta, body: text.slice(end + 4).replace(/^\n+/, "") };
+    }
+
     function icon(d, size) {
       return h("svg", { viewBox: "0 0 16 16", width: size || 16, height: size || 16, fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d }));
     }
@@ -121,7 +137,8 @@ window.__ModuleLoader__.load({
       ".si-desc{color:var(--si-fg2);font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}",
       ".si-meta{margin-top:4px;font-size:11px;line-height:1.4;color:var(--si-fg2)}",
       ".si-detail-path{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg2);padding:0 16px 8px;flex:0 0 auto}",
-      ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg);flex:1 1 auto}",
+      ".si-lead{margin:0;padding:0 16px 8px;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+      ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;max-width:72ch;color:var(--si-fg);flex:1 1 auto}",
       ".si-state{padding:24px 16px;color:var(--si-fg2);font-size:12px}",
       ".si-state button{margin-left:8px;border:1px solid var(--si-line);border-radius:6px;background:transparent;color:inherit;font:inherit;padding:4px 8px;cursor:pointer;transition:background-color var(--si-dur-1)}",
       ".si-state button:hover{background:var(--si-hover)}",
@@ -182,6 +199,7 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = useState(null);
       const [doc, setDoc] = useState({ loading: false, error: "", content: "", path: "" });
       const [nav, setNav] = useState("");
+      const docView = useMemo(() => splitDoc(doc.content), [doc.content]);
       const menuRef = useRef(null);
       const dialogRef = useRef(null);
       const searchRef = useRef(null);
@@ -429,10 +447,11 @@ window.__ModuleLoader__.load({
 
       const detail = selected ? h("div", { className: "si-detail si-in-forward" },
         insertError ? h("div", { className: "si-note", role: "status" }, insertError) : null,
-        doc.path ? h("div", { className: "si-detail-path" }, doc.path) : null,
         doc.loading ? h("div", { className: "si-state" }, t.reading) : null,
         doc.error ? h("div", { className: "si-state" }, doc.error, h("button", { type: "button", onClick: () => pick(selected) }, t.retry)) : null,
-        !doc.loading && !doc.error ? h("pre", { className: "si-doc" }, doc.content) : null
+        !doc.loading && !doc.error && docView.meta.description ? h("p", { className: "si-lead" }, docView.meta.description) : null,
+        doc.path ? h("div", { className: "si-detail-path" }, doc.path) : null,
+        !doc.loading && !doc.error ? h("pre", { className: "si-doc" }, docView.body) : null
       ) : null;
 
       const browser = h("div", { className: "si-browser" + (nav === "back" ? " si-in-back" : "") },
