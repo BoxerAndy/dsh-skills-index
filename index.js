@@ -146,6 +146,8 @@ export function apply(ctx, config = {}) {
       description: skill.description || "",
       source: sourceGroup(skill),
       group: groupOf(skill.name),
+      // Only registry skills open with `/name` in the composer; user-only policy still allows it.
+      invocable: !(skill.invocation && skill.invocation.userInvocable === false),
       path: tildify(skill.path || (skill.resourceBase && skill.resourceBase.kind === "directory" ? skill.resourceBase.path : ""))
     }));
     const extras = [];
@@ -153,7 +155,7 @@ export function apply(ctx, config = {}) {
       for (const skill of await scanExtraRoot(root)) {
         if (seen.has(skill.name)) continue;
         seen.add(skill.name);
-        extras.push({ ...skill, group: groupOf(skill.name), path: tildify(skill.file) });
+        extras.push({ ...skill, group: groupOf(skill.name), invocable: false, path: tildify(skill.file) });
       }
     }
     return { items: items.concat(extras.map(({ file, ...rest }) => rest)), extras };

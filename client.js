@@ -20,12 +20,14 @@ window.__ModuleLoader__.load({
         trigger: "Skills", title: "Skills", close: "Close", back: "Back", search: "Search name or description",
         all: "All", loading: "Loading…", reading: "Reading…", retry: "Retry", empty: "No matching skills",
         loadFailed: "Failed to load", readFailed: "Failed to read", count: (n) => n + (n === 1 ? " skill" : " skills"),
+        results: (n) => n + (n === 1 ? " result" : " results"), clear: "Clear filters", insert: "Insert", inputBusy: "The composer is busy. Try again in a moment.",
         personal: "Personal", project: "Project", plugin: "Plugin", builtin: "Built-in"
       },
       zh: {
         trigger: "Skills", title: "Skills", close: "关闭", back: "返回", search: "搜索名称或说明",
         all: "全部", loading: "加载中…", reading: "读取中…", retry: "重试", empty: "没有匹配的 skill",
         loadFailed: "加载失败", readFailed: "读取失败", count: (n) => n + " 个",
+        results: (n) => n + " 个结果", clear: "清除筛选", insert: "插入", inputBusy: "输入框正忙，稍后再试",
         personal: "个人", project: "项目", plugin: "插件", builtin: "内置"
       }
     };
@@ -55,6 +57,7 @@ window.__ModuleLoader__.load({
     const ICON_CLOSE = "M4 4l8 8M12 4l-8 8";
     const ICON_BACK = "M10 3L5 8l5 5";
     const ICON_CHEVRON = "M4 6l4 4 4-4";
+    const ICON_INSERT = "M13 3v5a2 2 0 0 1-2 2H4M7 7l-3 3 3 3";
 
     function categoryOf(skill) {
       return skill.group || "source:" + skill.source;
@@ -88,7 +91,14 @@ window.__ModuleLoader__.load({
       ".si-head{display:flex;align-items:center;gap:8px;padding:16px 16px 12px;flex:0 0 auto}",
       ".si-title{margin:0;font-size:15px;font-weight:600}",
       ".si-sub{color:var(--si-fg2);font-size:12px;font-variant-numeric:tabular-nums}",
-      ".si-close{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;transition:background-color var(--si-dur-1)}",
+      ".si-spacer{flex:1 1 auto}",
+      ".si-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+      ".si-insert{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 12px;border:1px solid var(--si-line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background-color var(--si-dur-1)}",
+      ".si-insert:hover:not(:disabled){background:var(--si-hover)}",
+      ".si-insert:disabled{opacity:.5;cursor:not-allowed}",
+      ".si-note{padding:0 16px 8px;font-size:12px;color:var(--dsw-alias-state-error-primary,var(--si-fg))}",
+      ".si-list>.si-state{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:24px 0}",
+      ".si-close{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;transition:background-color var(--si-dur-1)}",
       ".si-close:hover{background:var(--si-hover)}",
       ".si-search{margin:0 16px 12px;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--si-line);background:transparent;color:inherit;font:inherit;outline:none;flex:0 0 auto;transition:border-color var(--si-dur-1),box-shadow var(--si-dur-1)}",
       ".si-search:focus-visible{border-color:var(--si-accent);box-shadow:0 0 0 1px var(--si-accent)}",
@@ -99,7 +109,7 @@ window.__ModuleLoader__.load({
       ".si-chip.si-more{border-style:dashed}",
       ".si-chip.si-more[aria-expanded=true]{border-style:solid;background:var(--si-hover)}",
       ".si-chip.si-more.on{border-style:solid;border-color:transparent;background:var(--si-selected)}",
-      ".si-menu{position:absolute;top:28px;z-index:2;min-width:112px;padding:4px;background:var(--si-bg);border:1px solid var(--si-line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);transform-origin:0 0}",
+      ".si-menu{position:absolute;top:28px;z-index:2;min-width:112px;max-height:min(240px,50vh);overflow:auto;padding:4px;background:var(--si-bg);border:1px solid var(--si-line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);transform-origin:0 0}",
       ".si-menu button{display:block;width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:4px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;transition:background-color var(--si-dur-1)}",
       ".si-menu button:hover{background:var(--si-hover)}",
       ".si-menu button.on{font-weight:600;background:var(--si-selected)}",
@@ -110,10 +120,6 @@ window.__ModuleLoader__.load({
       ".si-name{font-size:13px;font-weight:600;line-height:1.4;word-break:break-word}",
       ".si-desc{color:var(--si-fg2);font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}",
       ".si-meta{margin-top:4px;font-size:11px;line-height:1.4;color:var(--si-fg2)}",
-      ".si-back{display:flex;align-items:center;gap:8px;padding:0 16px 12px;flex:0 0 auto}",
-      ".si-back button{width:28px;height:28px;margin-left:-4px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;padding:0;transition:background-color var(--si-dur-1)}",
-      ".si-back .si-icon:hover{background:var(--si-hover)}",
-      ".si-detail-title{margin:0;font-size:13px;font-weight:600;line-height:1.4}",
       ".si-detail-path{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg2);padding:0 16px 8px;flex:0 0 auto}",
       ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg);flex:1 1 auto}",
       ".si-state{padding:24px 16px;color:var(--si-fg2);font-size:12px}",
@@ -165,10 +171,10 @@ window.__ModuleLoader__.load({
       return { state, refresh: () => setRefresh((value) => value + 1) };
     }
 
-    function SkillsPanel({ onClose, t }) {
+    function SkillsPanel({ onClose, t, query, setQuery, cat, setCat, inputActions, inputBusy }) {
       const { state, refresh } = useSkills(t);
-      const [query, setQuery] = useState("");
-      const [cat, setCat] = useState(ALL);
+      const [announce, setAnnounce] = useState("");
+      const [insertError, setInsertError] = useState("");
       const [moreOpen, setMoreOpen] = useState(false);
       const [selected, setSelected] = useState(null);
       const [doc, setDoc] = useState({ loading: false, error: "", content: "", path: "" });
@@ -208,7 +214,11 @@ window.__ModuleLoader__.load({
           dialog.addEventListener("pointerup", onUp);
         }
         if (!dialog.open) dialog.showModal();
-        if (searchRef.current) searchRef.current.focus();
+        if (searchRef.current) {
+          searchRef.current.focus();
+          // A kept query is selected, so typing replaces it.
+          if (searchRef.current.value) searchRef.current.select();
+        }
         return () => {
           dialog.removeEventListener("cancel", onCancel);
           dialog.removeEventListener("close", onDialogClose);
@@ -269,6 +279,11 @@ window.__ModuleLoader__.load({
       const primary = categories.length <= PRIMARY_LIMIT + 1 ? categories : categories.slice(0, PRIMARY_LIMIT);
       const more = categories.slice(primary.length);
 
+      // A kept category that no longer exists falls back to All.
+      useEffect(() => {
+        if (state.data && cat !== ALL && categories.indexOf(cat) === -1) setCat(ALL);
+      }, [state.data, categories, cat]);
+
       const filtered = useMemo(() => {
         const term = query.trim().toLowerCase();
         return skills.filter((skill) => {
@@ -277,6 +292,44 @@ window.__ModuleLoader__.load({
           return (skill.name + " " + (skill.description || "")).toLowerCase().includes(term);
         });
       }, [skills, query, cat]);
+
+      const filtering = cat !== ALL || query.trim() !== "";
+      // Announce the result count to screen readers once typing pauses.
+      useEffect(() => {
+        if (!state.data) return undefined;
+        const timer = setTimeout(() => setAnnounce(filtering ? t.results(filtered.length) : ""), 300);
+        return () => clearTimeout(timer);
+      }, [filtered.length, filtering, state.data]);
+
+      function clearFilters() {
+        setQuery(""); setCat(ALL);
+        if (searchRef.current) searchRef.current.focus();
+      }
+
+      function onSearchKey(event) {
+        if (event.key === "Enter") {
+          // Enter while an IME is composing confirms the text, not a result.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          if (filtered.length) pick(filtered[0]);
+        } else if (event.key === "Escape" && event.currentTarget.value) {
+          // Skip the native "Esc clears the field" so closing keeps the query for next time.
+          event.preventDefault();
+          if (moreOpen) setMoreOpen(false);
+          else close();
+        } else if (event.key === "ArrowDown") {
+          const first = dialogRef.current && dialogRef.current.querySelector(".si-card");
+          if (first) { event.preventDefault(); first.focus(); }
+        }
+      }
+
+      function insertSkill(skill) {
+        setInsertError("");
+        let accepted = false;
+        try { accepted = inputActions.insertText("/" + skill.name + " ", inputActions.captureInsertion()) === true; } catch (error) { accepted = false; }
+        if (accepted) close();
+        else setInsertError(t.inputBusy);
+      }
 
       function skillKey(skill) {
         return skill.source + ":" + skill.name;
@@ -287,6 +340,7 @@ window.__ModuleLoader__.load({
         const controller = new AbortController();
         docRequest.current = controller;
         returnKey.current = skillKey(skill);
+        setInsertError("");
         setNav("forward");
         setSelected(skill);
         setDoc({ loading: true, error: "", content: "", path: skill.path || "" });
@@ -335,17 +389,24 @@ window.__ModuleLoader__.load({
         }, key === ALL ? t.all : categoryLabel(t, key));
       }
 
-      const head = h("div", { className: "si-head" },
+      const canInsert = selected && selected.invocable === true && inputActions && typeof inputActions.insertText === "function" && typeof inputActions.captureInsertion === "function";
+      const closeButton = h("button", { className: "si-close", type: "button", "aria-label": t.close, onClick: close }, icon(ICON_CLOSE));
+      const head = selected ? h("div", { className: "si-head" },
+        h("button", { type: "button", className: "si-close", ref: backRef, "aria-label": t.back, onClick: back }, icon(ICON_BACK)),
+        h("h1", { className: "si-title", id: "si-title" }, selected.name),
+        h("span", { className: "si-spacer" }),
+        canInsert ? h("button", { type: "button", className: "si-insert", disabled: inputBusy, onClick: () => insertSkill(selected) }, icon(ICON_INSERT, 14), t.insert) : null,
+        closeButton
+      ) : h("div", { className: "si-head" },
         h("h1", { className: "si-title", id: "si-title" }, t.title),
-        state.data ? h("div", { className: "si-sub" }, t.count(skills.length)) : null,
-        h("button", { className: "si-close", type: "button", "aria-label": t.close, onClick: close }, icon(ICON_CLOSE))
+        state.data ? h("div", { className: "si-sub" }, filtering ? filtered.length + " / " + t.count(skills.length) : t.count(skills.length)) : null,
+        h("span", { className: "si-spacer" }),
+        h("span", { className: "si-hidden", role: "status" }, announce),
+        closeButton
       );
 
       const detail = selected ? h("div", { className: "si-detail si-in-forward" },
-        h("div", { className: "si-back" },
-          h("button", { type: "button", className: "si-icon", ref: backRef, "aria-label": t.back, onClick: back }, icon(ICON_BACK)),
-          h("h2", { className: "si-detail-title" }, selected.name)
-        ),
+        insertError ? h("div", { className: "si-note", role: "status" }, insertError) : null,
         doc.path ? h("div", { className: "si-detail-path" }, doc.path) : null,
         doc.loading ? h("div", { className: "si-state" }, t.reading) : null,
         doc.error ? h("div", { className: "si-state" }, doc.error, h("button", { type: "button", onClick: () => pick(selected) }, t.retry)) : null,
@@ -360,12 +421,17 @@ window.__ModuleLoader__.load({
           value: query,
           placeholder: t.search,
           "aria-label": t.search,
-          onChange: (event) => setQuery(event.target.value)
+          onChange: (event) => setQuery(event.target.value),
+          onKeyDown: onSearchKey
         }),
         categories.length > 1 ? h("div", { className: "si-chips" },
           chip(ALL),
           primary.map(chip),
-          more.length ? h("span", { "data-si-more": "", style: { position: "relative", display: "inline-flex" } },
+          more.length ? h("span", {
+            "data-si-more": "",
+            style: { position: "relative", display: "inline-flex" },
+            onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false); }
+          },
             h("button", {
               type: "button",
               className: "si-chip si-more" + (more.indexOf(cat) !== -1 ? " on" : ""),
@@ -396,17 +462,24 @@ window.__ModuleLoader__.load({
             h("div", { className: "si-name" }, skill.name),
             h("p", { className: "si-desc" }, skill.description || "—"),
             cardMeta(skill)
-          )) : h("div", { className: "si-state" }, t.empty)
+          )) : h("div", { className: "si-state" }, t.empty, filtering ? h("button", { type: "button", onClick: clearFilters }, t.clear) : null)
         ) : null
       );
 
       return h("dialog", { className: "si-panel", ref: dialogRef, closedby: "any", "aria-labelledby": "si-title" }, head, detail || browser);
     }
 
-    function Skills() {
+    const PLAIN = () => "plain";
+    function Skills(props) {
       const t = useDict();
       const [open, setOpen] = useState(false);
-      const panel = open ? h(SkillsPanel, { onClose: () => setOpen(false), t }) : null;
+      // Kept across close and reopen within this session's composer.
+      const [query, setQuery] = useState("");
+      const [cat, setCat] = useState(ALL);
+      const inputActions = props && props.inputActions;
+      const useInput = props && typeof props.useInput === "function" ? props.useInput : null;
+      const phase = useInput ? useInput((input) => input.phase) : PLAIN();
+      const panel = open ? h(SkillsPanel, { onClose: () => setOpen(false), t, query, setQuery, cat, setCat, inputActions, inputBusy: phase !== "plain" }) : null;
       return h("div", { className: "si-wrap" },
         h("style", null, CSS),
         h("button", {

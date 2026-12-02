@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Skills browser",
-    "description": "Adds a Skills button beside the composer. It lists the skills the default agent preset can load, plus SKILL.md files under ~/.codex/skills that DSH does not already have, filtered by source (Personal, Built-in, Plugin, Codex) or by your own groups, and searchable by name or description. Click a card to read its SKILL.md in place. Read-only: it never edits files and makes no model calls."
+    "description": "Adds a Skills button beside the composer. It lists the skills the default agent preset can load, plus SKILL.md files under ~/.codex/skills that DSH does not already have, filtered by source (Personal, Built-in, Plugin, Codex) or by your own groups, and searchable by name or description. Click a card to read its SKILL.md in place, and insert /skill-name into the composer in one click. It never edits files and makes no model calls."
   }
 }
