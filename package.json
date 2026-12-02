@@ -1,6 +1,6 @@
 {
   "name": "dsh-skills-index",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "A Skills button beside the composer: search the skills DSH has installed, filter by source, and read each SKILL.md without leaving the conversation.",
@@ -12,7 +12,7 @@
   "homepage": "https://github.com/BoxerAndy/dsh-skills-index#readme",
   "keywords": ["dsh-plugin", "deepseek-harness", "skills"],
   "engines": {
-    "dsh": "^0.2.3-alpha.2"
+    "dsh": "^0.2.2-rc.3 || ^0.2.3-alpha.2"
   },
   "exports": {
     ".": "./index.js",

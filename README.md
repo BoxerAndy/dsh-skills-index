@@ -21,7 +21,7 @@ dsh plugin --profile <profile> add github:BoxerAndy/dsh-skills-index
 
 Desktop: **Plugins → Add plugin**, enter the same spec.
 
-Requires DSH `0.2.3-alpha.2` or later in the 0.2 line.
+Requires DSH `0.2.2-rc.3` or later in the 0.2 line (both the `0.2.2` and `0.2.3` pre-release lines are accepted). The composer insert action needs a DSH that supplies `inputActions` to the composer slot; on older builds the button simply does not appear.
 
 ## Configure (optional)
 
