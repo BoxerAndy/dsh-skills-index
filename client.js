@@ -127,16 +127,19 @@ window.__ModuleLoader__.load({
       ".si-state button:hover{background:var(--si-hover)}",
       // Motion. Base rules are opacity-only and short (also what reduced motion gets);
       // movement and scale are added only for users without a reduced-motion preference.
-      ".si-panel[open]{opacity:1;transition:opacity 100ms var(--si-ease-out)}",
-      "@starting-style{.si-panel[open]{opacity:0}}",
+      ".si-panel[open]:not([data-closing]){opacity:1;transition:opacity 100ms var(--si-ease-out)}",
+      "@starting-style{.si-panel[open]:not([data-closing]){opacity:0}}",
       ".si-panel[open]::backdrop{transition:opacity 100ms var(--si-ease-out)}",
       "@starting-style{.si-panel[open]::backdrop{opacity:0}}",
+      ".si-panel[data-closing]{opacity:0;transition:opacity 120ms var(--si-ease-in)}",
+      ".si-panel[data-closing]::backdrop{opacity:0;transition:opacity 120ms var(--si-ease-in)}",
       ".si-in-forward,.si-in-back,.si-menu{animation:si-fade 100ms var(--si-ease-out) both}",
       "@keyframes si-fade{from{opacity:0}}",
       "@media (prefers-reduced-motion:no-preference){",
-      "  .si-panel[open]{transform:none;transition:opacity var(--si-dur-2) var(--si-ease-out),transform var(--si-dur-2) var(--si-ease-out)}",
-      "  @starting-style{.si-panel[open]{opacity:0;transform:translateY(8px) scale(.98)}}",
-      "  .si-panel[open]::backdrop{transition-duration:var(--si-dur-2)}",
+      "  .si-panel[open]:not([data-closing]){transform:none;transition:opacity var(--si-dur-2) var(--si-ease-out),transform var(--si-dur-2) var(--si-ease-out)}",
+      "  @starting-style{.si-panel[open]:not([data-closing]){opacity:0;transform:translateY(8px) scale(.98)}}",
+      "  .si-panel[data-closing]{transform:translateY(8px) scale(.98)}",
+      "  .si-panel[open]:not([data-closing])::backdrop{transition-duration:var(--si-dur-2)}",
       "  .si-in-forward{animation:si-slide-forward 160ms var(--si-ease-out) both}",
       "  .si-in-back{animation:si-slide-back 160ms var(--si-ease-out) both}",
       "  .si-menu{animation:si-drop var(--si-dur-1) var(--si-ease-out) both}",
@@ -186,6 +189,7 @@ window.__ModuleLoader__.load({
       const returnKey = useRef("");
       const docRequest = useRef(null);
       const moreOpenRef = useRef(false);
+      const closingRef = useRef(false);
       const onCloseRef = useRef(onClose);
       moreOpenRef.current = moreOpen;
       onCloseRef.current = onClose;
@@ -195,7 +199,10 @@ window.__ModuleLoader__.load({
         const dialog = dialogRef.current;
         if (!dialog || typeof dialog.showModal !== "function") return undefined;
         function onCancel(event) {
-          if (moreOpenRef.current) { event.preventDefault(); setMoreOpen(false); }
+          // Esc and light dismiss both land here; run the exit transition instead of an instant close.
+          event.preventDefault();
+          if (moreOpenRef.current) setMoreOpen(false);
+          else closeAnimated();
         }
         function onDialogClose() { onCloseRef.current(); }
         dialog.addEventListener("cancel", onCancel);
@@ -207,7 +214,7 @@ window.__ModuleLoader__.load({
           return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
         }
         function onDown(event) { pressedOutside = outside(event); }
-        function onUp(event) { if (pressedOutside && outside(event)) dialog.close(); pressedOutside = false; }
+        function onUp(event) { if (pressedOutside && outside(event)) closeAnimated(); pressedOutside = false; }
         const needsFallback = !("closedBy" in HTMLDialogElement.prototype);
         if (needsFallback) {
           dialog.addEventListener("pointerdown", onDown);
@@ -365,11 +372,26 @@ window.__ModuleLoader__.load({
         setSelected(null);
       }
 
-      function close() {
+      // Exit transition: mark the panel, let it fade, then close. Reduced motion skips the wait.
+      function closeAnimated() {
         const dialog = dialogRef.current;
-        if (dialog && dialog.open) dialog.close();
-        else onClose();
+        if (!dialog) return;
+        if (!dialog.open) { onCloseRef.current(); return; }
+        if (closingRef.current) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { dialog.close(); return; }
+        closingRef.current = true;
+        dialog.setAttribute("data-closing", "");
+        void dialog.offsetWidth;
+        const running = dialog.getAnimations({ subtree: true });
+        const settled = running.length ? Promise.allSettled(running.map((a) => a.finished)) : Promise.resolve();
+        const cap = new Promise((resolve) => setTimeout(resolve, 300));
+        Promise.race([settled, cap]).then(() => {
+          closingRef.current = false;
+          if (dialog.open) dialog.close();
+        });
       }
+
+      function close() { closeAnimated(); }
 
       // Under an active filter the card's own source or group only repeats the chip.
       function cardMeta(skill) {
