@@ -21,6 +21,18 @@ dsh plugin --profile <profile> add github:BoxerAndy/dsh-skills-index
 
 Desktop: **Plugins → Add plugin**, enter the same spec.
 
+## Install from a plugin index
+
+This repository also publishes its own index at `index.json`, so the plugin can be installed from the Plugins page without a terminal:
+
+1. Plugins → enable **Custom plugin indexes** under experimental plugins.
+2. Discover → **Add index source** → paste the index URL below.
+3. Pick **Skills browser** and install the listed version.
+
+```
+https://cdn.jsdelivr.net/gh/BoxerAndy/dsh-skills-index@main/index.json
+```
+
 Requires DSH `0.2.2-rc.3` or later in the 0.2 line (both the `0.2.2` and `0.2.3` pre-release lines are accepted). The composer insert action needs a DSH that supplies `inputActions` to the composer slot; on older builds the button simply does not appear.
 
 ## Configure (optional)

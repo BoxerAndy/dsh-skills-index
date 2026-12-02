@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Andy's DSH plugins",
+    "zh": "Andy 的 DSH 插件"
+  },
+  "description": {
+    "en": "Plugins I maintain for DeepSeek Harness.",
+    "zh": "我维护的 DeepSeek Harness 插件。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-skills-index",
+      "title": {
+        "en": "Skills browser",
+        "zh": "Skills 浏览器"
+      },
+      "description": {
+        "en": "A Skills button beside the composer: search every installed skill, filter by source or your own groups, read each SKILL.md in place, and insert /skill-name into the composer in one click.",
+        "zh": "在输入框旁加一个 Skills 按钮：搜索全部已安装的 skill，按来源或自定义分组筛选，就地读 SKILL.md，并可一键把 /skill 名插入输入框。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxZDFkMWIiLz4KICA8cmVjdCB4PSIxNCIgeT0iMTQiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxNSIgcng9IjQiIGZpbGw9IiNmMmVmZTkiLz4KICA8cmVjdCB4PSIzNSIgeT0iMTQiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxNSIgcng9IjQiIGZpbGw9IiNiNDU1M2EiLz4KICA8cmVjdCB4PSIxNCIgeT0iMzUiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxNSIgcng9IjQiIGZpbGw9IiNiNDU1M2EiLz4KICA8cmVjdCB4PSIzNSIgeT0iMzUiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxNSIgcng9IjQiIGZpbGw9IiNmMmVmZTkiLz4KPC9zdmc+Cg==",
+      "author": "Andy Chen (AI&Digital Lab)",
+      "homepage": "https://github.com/BoxerAndy/dsh-skills-index#readme",
+      "repository": {
+        "url": "https://github.com/BoxerAndy/dsh-skills-index"
+      },
+      "versions": [
+        {
+          "version": "0.3.0",
+          "publishTimestamp": 1796197453,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/BoxerAndy/dsh-skills-index",
+            "commit": "dd1370c72bc55d08c69d1977d8d96889a83cd16f"
+          },
+          "engines": {
+            "dsh": "^0.2.2-rc.3 || ^0.2.3-alpha.2"
+          }
+        }
+      ]
+    }
+  ]
+}
