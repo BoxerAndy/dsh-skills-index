@@ -140,6 +140,8 @@ window.__ModuleLoader__.load({
       ".si-lead{margin:0;padding:0 16px 8px;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
       ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;max-width:72ch;color:var(--si-fg);flex:1 1 auto}",
       ".si-state{padding:24px 16px;color:var(--si-fg2);font-size:12px}",
+      ".si-state.si-loading{opacity:0;animation:si-fade-in 150ms var(--si-ease-out) 200ms both}",
+      "@keyframes si-fade-in{to{opacity:1}}",
       ".si-state button{margin-left:8px;border:1px solid var(--si-line);border-radius:6px;background:transparent;color:inherit;font:inherit;padding:4px 8px;cursor:pointer;transition:background-color var(--si-dur-1)}",
       ".si-state button:hover{background:var(--si-hover)}",
       // Motion. Base rules are opacity-only and short (also what reduced motion gets);
@@ -194,6 +196,8 @@ window.__ModuleLoader__.load({
     function SkillsPanel({ onClose, t, query, setQuery, cat, setCat, inputActions, inputBusy }) {
       const { state, refresh } = useSkills(t);
       const [announce, setAnnounce] = useState("");
+      // Filtering waits for an IME composition to finish; the field itself stays responsive.
+      const [committed, setCommitted] = useState(query);
       const [insertError, setInsertError] = useState("");
       const [moreOpen, setMoreOpen] = useState(false);
       const [selected, setSelected] = useState(null);
@@ -205,6 +209,8 @@ window.__ModuleLoader__.load({
       const searchRef = useRef(null);
       const backRef = useRef(null);
       const returnKey = useRef("");
+      const listScroll = useRef(0);
+      const composingRef = useRef(false);
       const docRequest = useRef(null);
       const moreOpenRef = useRef(false);
       const closingRef = useRef(false);
@@ -265,7 +271,11 @@ window.__ModuleLoader__.load({
         if (!key || !dialogRef.current) return;
         returnKey.current = "";
         const card = Array.from(dialogRef.current.querySelectorAll("[data-si-key]")).find((node) => node.getAttribute("data-si-key") === key);
-        if (card) card.focus();
+        if (card) {
+          card.focus({ preventScroll: true });
+          const list = dialogRef.current.querySelector(".si-list");
+          if (list) list.scrollTop = listScroll.current;
+        }
       }, [selected]);
 
       // The "+N" chip can sit at the end of a wrapped row; open the menu leftward when it would overflow.
@@ -310,15 +320,15 @@ window.__ModuleLoader__.load({
       }, [state.data, categories, cat]);
 
       const filtered = useMemo(() => {
-        const term = query.trim().toLowerCase();
+        const term = committed.trim().toLowerCase();
         return skills.filter((skill) => {
           if (cat !== ALL && !inCategory(skill, cat)) return false;
           if (!term) return true;
           return (skill.name + " " + (skill.description || "")).toLowerCase().includes(term);
         });
-      }, [skills, query, cat]);
+      }, [skills, committed, cat]);
 
-      const filtering = cat !== ALL || query.trim() !== "";
+      const filtering = cat !== ALL || committed.trim() !== "";
       // Announce the result count to screen readers once typing pauses.
       useEffect(() => {
         if (!state.data) return undefined;
@@ -327,7 +337,7 @@ window.__ModuleLoader__.load({
       }, [filtered.length, filtering, state.data]);
 
       function clearFilters() {
-        setQuery(""); setCat(ALL);
+        setQuery(""); setCommitted(""); setCat(ALL);
         if (searchRef.current) searchRef.current.focus();
       }
 
@@ -365,6 +375,8 @@ window.__ModuleLoader__.load({
         const controller = new AbortController();
         docRequest.current = controller;
         returnKey.current = skillKey(skill);
+        const list = dialogRef.current && dialogRef.current.querySelector(".si-list");
+        listScroll.current = list ? list.scrollTop : 0;
         setInsertError("");
         setNav("forward");
         setSelected(skill);
@@ -454,7 +466,7 @@ window.__ModuleLoader__.load({
         !doc.loading && !doc.error ? h("pre", { className: "si-doc" }, docView.body) : null
       ) : null;
 
-      const browser = h("div", { className: "si-browser" + (nav === "back" ? " si-in-back" : "") },
+      const browser = h("div", { className: "si-browser" + (nav === "back" ? " si-in-back" : ""), "aria-busy": state.loading ? "true" : "false" },
         h("input", {
           className: "si-search",
           type: "search",
@@ -462,7 +474,15 @@ window.__ModuleLoader__.load({
           value: query,
           placeholder: t.search,
           "aria-label": t.search,
-          onChange: (event) => setQuery(event.target.value),
+          onChange: (event) => {
+            setQuery(event.target.value);
+            if (!composingRef.current) setCommitted(event.target.value);
+          },
+          onCompositionStart: () => { composingRef.current = true; },
+          onCompositionEnd: (event) => {
+            composingRef.current = false;
+            setCommitted(event.currentTarget.value);
+          },
           onKeyDown: onSearchKey
         }),
         categories.length > 1 ? h("div", { className: "si-chips" },
@@ -490,7 +510,7 @@ window.__ModuleLoader__.load({
             ) : null
           ) : null
         ) : null,
-        state.loading ? h("div", { className: "si-state" }, t.loading) : null,
+        state.loading ? h("div", { className: "si-state si-loading" }, t.loading) : null,
         state.error ? h("div", { className: "si-state" }, state.error, h("button", { type: "button", onClick: refresh }, t.retry)) : null,
         !state.loading && !state.error ? h("div", { className: "si-list" },
           filtered.length ? filtered.map((skill) => h("button", {
