@@ -1,10 +1,10 @@
 {
   "name": "dsh-skills-index",
   "version": "0.3.0",
-  "private": true,
   "type": "module",
   "description": "A Skills button beside the composer: search the skills DSH has installed, filter by source, and read each SKILL.md without leaving the conversation.",
   "license": "MIT",
+  "author": "Andy Chen (AI&Digital Lab)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BoxerAndy/dsh-skills-index.git"
