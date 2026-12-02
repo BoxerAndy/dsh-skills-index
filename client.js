@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const h = React.createElement;
-    const { useEffect, useMemo, useState } = React;
+    const { useEffect, useMemo, useRef, useState } = React;
     let ReactDOM = null;
     try { ReactDOM = require("react-dom"); } catch (error) { ReactDOM = null; }
 
@@ -61,9 +61,10 @@ window.__ModuleLoader__.load({
       ".si-trigger{display:inline-flex;align-items:center;gap:6px;flex:none;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,color-mix(in srgb,CanvasText 55%,transparent));font-family:inherit;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-weight:400;line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));white-space:nowrap;cursor:pointer}",
       ".si-trigger:hover,.si-trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover,color-mix(in srgb,CanvasText 7%,transparent));color:var(--dsw-alias-label-secondary,CanvasText)}",
       ".si-dot{width:6px;height:6px;border-radius:50%;background:#b4553a;flex:0 0 auto}",
-      ".si-layer{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;padding:0 16px 88px;pointer-events:none}",
-      ".si-backdrop{position:absolute;inset:0;background:color-mix(in srgb,CanvasText 6%,transparent);pointer-events:auto}",
-      ".si-panel{position:relative;pointer-events:auto;width:min(760px,100%);max-height:min(72vh,640px);display:flex;flex-direction:column;background:Canvas;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 15%,transparent);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden;color-scheme:light dark;font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}",
+      ".si-panel{margin:auto auto 88px;padding:0;width:min(760px,calc(100% - 32px));max-width:none;max-height:min(72vh,640px);flex-direction:column;background:Canvas;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 15%,transparent);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden;color-scheme:light dark;font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}",
+      ".si-panel[open]{display:flex}",
+      ".si-panel:modal{overscroll-behavior:contain}",
+      ".si-panel::backdrop{background:color-mix(in srgb,CanvasText 6%,transparent);overflow:hidden;overscroll-behavior:contain}",
       ".si-head{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;flex:0 0 auto}",
       ".si-title{font-size:15px;font-weight:650;letter-spacing:-.01em}",
       ".si-sub{color:color-mix(in srgb,CanvasText 52%,transparent);font-size:11px}",
@@ -100,7 +101,7 @@ window.__ModuleLoader__.load({
       ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:color-mix(in srgb,CanvasText 82%,transparent);flex:1 1 auto}",
       ".si-state{padding:24px 16px;color:color-mix(in srgb,CanvasText 55%,transparent);font-size:12px}",
       ".si-state button{margin-left:8px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);border-radius:6px;background:transparent;color:inherit;font:inherit;padding:3px 8px;cursor:pointer}",
-      "@media(max-width:720px){.si-list{grid-template-columns:1fr}.si-layer{padding:0 12px 76px}.si-panel{width:100%}}"
+      "@media(max-width:720px){.si-list{grid-template-columns:1fr}.si-panel{margin-bottom:76px;width:calc(100% - 24px)}}"
     ].join("\n");
 
     function useSkills(t) {
@@ -132,16 +133,64 @@ window.__ModuleLoader__.load({
       const [moreOpen, setMoreOpen] = useState(false);
       const [selected, setSelected] = useState(null);
       const [doc, setDoc] = useState({ loading: false, error: "", content: "", path: "" });
+      const dialogRef = useRef(null);
+      const searchRef = useRef(null);
+      const backRef = useRef(null);
+      const returnKey = useRef("");
+      const docRequest = useRef(null);
+      const moreOpenRef = useRef(false);
+      const onCloseRef = useRef(onClose);
+      moreOpenRef.current = moreOpen;
+      onCloseRef.current = onClose;
 
+      // Native modal: the browser handles Esc, inert background, focus containment and focus return.
       useEffect(() => {
-        function onKey(event) {
-          if (event.key !== "Escape") return;
-          if (moreOpen) { setMoreOpen(false); return; }
-          onClose();
+        const dialog = dialogRef.current;
+        if (!dialog || typeof dialog.showModal !== "function") return undefined;
+        function onCancel(event) {
+          if (moreOpenRef.current) { event.preventDefault(); setMoreOpen(false); }
         }
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-      }, [onClose, moreOpen]);
+        function onDialogClose() { onCloseRef.current(); }
+        dialog.addEventListener("cancel", onCancel);
+        dialog.addEventListener("close", onDialogClose);
+        // closedby="any" fallback (Safari): close only when both press and release land outside the panel.
+        let pressedOutside = false;
+        function outside(event) {
+          const r = dialog.getBoundingClientRect();
+          return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+        }
+        function onDown(event) { pressedOutside = outside(event); }
+        function onUp(event) { if (pressedOutside && outside(event)) dialog.close(); pressedOutside = false; }
+        const needsFallback = !("closedBy" in HTMLDialogElement.prototype);
+        if (needsFallback) {
+          dialog.addEventListener("pointerdown", onDown);
+          dialog.addEventListener("pointerup", onUp);
+        }
+        if (!dialog.open) dialog.showModal();
+        if (searchRef.current) searchRef.current.focus();
+        return () => {
+          dialog.removeEventListener("cancel", onCancel);
+          dialog.removeEventListener("close", onDialogClose);
+          if (needsFallback) {
+            dialog.removeEventListener("pointerdown", onDown);
+            dialog.removeEventListener("pointerup", onUp);
+          }
+          if (docRequest.current) docRequest.current.abort();
+        };
+      }, []);
+
+      // Keep focus on screen when switching between the list and a skill's detail.
+      useEffect(() => {
+        if (selected) {
+          if (backRef.current) backRef.current.focus();
+          return;
+        }
+        const key = returnKey.current;
+        if (!key || !dialogRef.current) return;
+        returnKey.current = "";
+        const card = Array.from(dialogRef.current.querySelectorAll("[data-si-key]")).find((node) => node.getAttribute("data-si-key") === key);
+        if (card) card.focus();
+      }, [selected]);
 
       useEffect(() => {
         if (!moreOpen) return undefined;
@@ -178,17 +227,41 @@ window.__ModuleLoader__.load({
         });
       }, [skills, query, cat]);
 
+      function skillKey(skill) {
+        return skill.source + ":" + skill.name;
+      }
+
       function pick(skill) {
+        if (docRequest.current) docRequest.current.abort();
+        const controller = new AbortController();
+        docRequest.current = controller;
+        returnKey.current = skillKey(skill);
         setSelected(skill);
         setDoc({ loading: true, error: "", content: "", path: skill.path || "" });
         const url = DETAIL + "?source=" + encodeURIComponent(skill.source) + "&name=" + encodeURIComponent(skill.name);
-        fetch(url, { headers: { accept: "application/json" } })
+        fetch(url, { headers: { accept: "application/json" }, signal: controller.signal })
           .then((response) => {
             if (!response.ok) throw new Error("HTTP " + response.status);
             return response.json();
           })
-          .then((data) => setDoc({ loading: false, error: "", content: data.content || "", path: data.path || skill.path || "" }))
-          .catch((error) => setDoc({ loading: false, error: t.readFailed + (error && error.message ? " · " + error.message : ""), content: "", path: skill.path || "" }));
+          .then((data) => {
+            if (docRequest.current === controller) setDoc({ loading: false, error: "", content: data.content || "", path: data.path || skill.path || "" });
+          })
+          .catch((error) => {
+            if (controller.signal.aborted || docRequest.current !== controller) return;
+            setDoc({ loading: false, error: t.readFailed + (error && error.message ? " · " + error.message : ""), content: "", path: skill.path || "" });
+          });
+      }
+
+      function back() {
+        if (docRequest.current) { docRequest.current.abort(); docRequest.current = null; }
+        setSelected(null);
+      }
+
+      function close() {
+        const dialog = dialogRef.current;
+        if (dialog && dialog.open) dialog.close();
+        else onClose();
       }
 
       function chip(key) {
@@ -196,6 +269,7 @@ window.__ModuleLoader__.load({
           key,
           type: "button",
           className: "si-chip" + (key === cat ? " on" : ""),
+          "aria-pressed": key === cat ? "true" : "false",
           onClick: () => { setCat(key); setMoreOpen(false); }
         }, key === ALL ? t.all : categoryLabel(t, key));
       }
@@ -203,12 +277,12 @@ window.__ModuleLoader__.load({
       const head = h("div", { className: "si-head" },
         h("div", { className: "si-title" }, t.title),
         state.data ? h("div", { className: "si-sub" }, t.count(skills.length)) : null,
-        h("button", { className: "si-close", type: "button", "aria-label": t.close, onClick: onClose }, "×")
+        h("button", { className: "si-close", type: "button", "aria-label": t.close, onClick: close }, "×")
       );
 
       const detail = selected ? h("div", { className: "si-detail" },
         h("div", { className: "si-back" },
-          h("button", { type: "button", onClick: () => setSelected(null) }, t.back),
+          h("button", { type: "button", ref: backRef, onClick: back }, t.back),
           h("span", { className: "si-detail-title" }, selected.name)
         ),
         doc.path ? h("div", { className: "si-detail-path" }, doc.path) : null,
@@ -220,10 +294,12 @@ window.__ModuleLoader__.load({
       const browser = h("div", { style: { display: "flex", flexDirection: "column", minHeight: 0, flex: "1 1 auto" } },
         h("input", {
           className: "si-search",
+          type: "search",
+          ref: searchRef,
           value: query,
           placeholder: t.search,
-          onChange: (event) => setQuery(event.target.value),
-          autoFocus: true
+          "aria-label": t.search,
+          onChange: (event) => setQuery(event.target.value)
         }),
         categories.length > 1 ? h("div", { className: "si-chips" },
           chip(ALL),
@@ -232,15 +308,14 @@ window.__ModuleLoader__.load({
             h("button", {
               type: "button",
               className: "si-chip si-more" + (more.indexOf(cat) !== -1 ? " on" : ""),
-              "aria-haspopup": "menu",
               "aria-expanded": moreOpen ? "true" : "false",
               onClick: () => setMoreOpen(!moreOpen)
             }, more.indexOf(cat) !== -1 ? categoryLabel(t, cat) + " ▾" : "+" + more.length),
-            moreOpen ? h("div", { className: "si-menu", role: "menu" },
+            moreOpen ? h("div", { className: "si-menu" },
               more.map((key) => h("button", {
                 key,
                 type: "button",
-                role: "menuitem",
+                "aria-pressed": key === cat ? "true" : "false",
                 className: key === cat ? "on" : "",
                 onClick: () => { setCat(key); setMoreOpen(false); }
               }, categoryLabel(t, key)))
@@ -251,7 +326,8 @@ window.__ModuleLoader__.load({
         state.error ? h("div", { className: "si-state" }, state.error, h("button", { type: "button", onClick: refresh }, t.retry)) : null,
         !state.loading && !state.error ? h("div", { className: "si-list" },
           filtered.length ? filtered.map((skill) => h("button", {
-            key: skill.source + ":" + skill.name,
+            key: skillKey(skill),
+            "data-si-key": skillKey(skill),
             type: "button",
             className: "si-card",
             onClick: () => pick(skill)
@@ -267,10 +343,7 @@ window.__ModuleLoader__.load({
         ) : null
       );
 
-      return h("div", { className: "si-layer" },
-        h("div", { className: "si-backdrop", onClick: onClose, "aria-hidden": true }),
-        h("div", { className: "si-panel", role: "dialog", "aria-label": t.title }, head, detail || browser)
-      );
+      return h("dialog", { className: "si-panel", ref: dialogRef, closedby: "any", "aria-label": t.title }, head, detail || browser);
     }
 
     function Skills() {
