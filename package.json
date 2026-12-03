@@ -1,6 +1,6 @@
 {
   "name": "dsh-skills-index",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "A Skills button beside the composer: search the skills DSH has installed, filter by source, and read each SKILL.md without leaving the conversation.",
   "license": "MIT",
