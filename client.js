@@ -17,16 +17,18 @@ window.__ModuleLoader__.load({
 
     const DICT = {
       en: {
-        trigger: "Skills", title: "Skills", close: "Close", back: "Back", search: "Search name or description",
+        zh: false, trigger: "Skills", title: "Skills", close: "Close", back: "Back", search: "Search name or description",
         all: "All", loading: "Loading…", reading: "Reading…", retry: "Retry", empty: "No matching skills",
-        loadFailed: "Failed to load", readFailed: "Failed to read", count: (n) => n + (n === 1 ? " skill" : " skills"),
+        loadFailed: "Couldn't load skills", readFailed: "Couldn't read SKILL.md", noSkills: "No skills yet. Add one at ~/.agents/skills/<name>/SKILL.md, then retry.",
+        fromCodex: "From the Codex folder; DSH can't run it with /name", userOnly: "This skill can't be inserted with /name", count: (n) => n + (n === 1 ? " skill" : " skills"),
         results: (n) => n + (n === 1 ? " result" : " results"), clear: "Clear filters", insert: "Insert", inputBusy: "The composer is busy. Try again in a moment.",
         personal: "Personal", project: "Project", plugin: "Plugin", builtin: "Built-in"
       },
       zh: {
-        trigger: "Skills", title: "Skills", close: "关闭", back: "返回", search: "搜索名称或说明",
+        zh: true, trigger: "Skills", title: "Skills", close: "关闭", back: "返回", search: "搜索名称或说明",
         all: "全部", loading: "加载中…", reading: "读取中…", retry: "重试", empty: "没有匹配的 skill",
-        loadFailed: "加载失败", readFailed: "读取失败", count: (n) => n + " 个",
+        loadFailed: "读取 skill 列表失败", readFailed: "读取 SKILL.md 失败", noSkills: "还没有 skill。放到 ~/.agents/skills/<名称>/SKILL.md 后重试",
+        fromCodex: "来自 Codex 目录，DSH 不能用 /名称 调用", userOnly: "这个 skill 不支持用 /名称 插入", count: (n) => n + " 个",
         results: (n) => n + " 个结果", clear: "清除筛选", insert: "插入", inputBusy: "输入框正忙，稍后再试",
         personal: "个人", project: "项目", plugin: "插件", builtin: "内置"
       }
@@ -85,6 +87,163 @@ window.__ModuleLoader__.load({
       return { meta, body: text.slice(end + 4).replace(/^\n+/, "") };
     }
 
+    // Minimal Markdown for SKILL.md bodies: headings, paragraphs, lists, code,
+    // quotes, tables, rules, plus inline code/bold/italic/links. Output is React
+    // text nodes only, so raw HTML in a skill shows as text and never runs.
+    const MD_LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+    const MD_FENCE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)/;
+    const MD_HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+    const MD_RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+    const MD_QUOTE = /^ {0,3}>/;
+    const MD_TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+    const CJK = /[\u2e80-\u9fff\uff00-\uffef]/;
+
+    function indentOf(line) { return /^\s*/.exec(line)[0].replace(/\t/g, "    ").length; }
+    function tableCells(line) {
+      const cells = [];
+      let cell = "";
+      const text = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+      for (let i = 0; i < text.length; i += 1) {
+        if (text[i] === "\\" && text[i + 1] === "|") { cell += "|"; i += 1; }
+        else if (text[i] === "|") { cells.push(cell.trim()); cell = ""; }
+        else cell += text[i];
+      }
+      cells.push(cell.trim());
+      return cells;
+    }
+    function isTable(lines, i) {
+      return lines[i].includes("|") && i + 1 < lines.length && lines[i + 1].includes("-") && MD_TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes("|");
+    }
+    function startsBlock(lines, i) {
+      const line = lines[i];
+      return MD_FENCE.test(line) || MD_HEADING.test(line) || MD_RULE.test(line) || MD_QUOTE.test(line) || MD_LIST.test(line) || isTable(lines, i);
+    }
+    // Soft line breaks join with a space, except between two CJK characters.
+    function joinLines(parts) {
+      return parts.reduce((text, part) => !text ? part : text + (CJK.test(text[text.length - 1]) && CJK.test(part[0]) ? "" : " ") + part, "");
+    }
+    function readFence(lines, i) {
+      const open = MD_FENCE.exec(lines[i]);
+      const indent = indentOf(lines[i]);
+      const body = [];
+      let j = i + 1;
+      while (j < lines.length && !(lines[j].trim().startsWith(open[1][0].repeat(open[1].length)) && lines[j].trim().replace(/[`~]/g, "") === "")) {
+        body.push(lines[j].slice(Math.min(indent, indentOf(lines[j]))));
+        j += 1;
+      }
+      return { block: { type: "code", lang: open[2], text: body.join("\n") }, next: j + 1 };
+    }
+    function readList(lines, start) {
+      const first = MD_LIST.exec(lines[start]);
+      const indent = indentOf(lines[start]);
+      const ordered = /\d/.test(first[2]);
+      const items = [];
+      let i = start;
+      while (i < lines.length) {
+        const marker = MD_LIST.exec(lines[i]);
+        if (!marker || indentOf(lines[i]) !== indent || /\d/.test(marker[2]) !== ordered) break;
+        const item = { text: [marker[3].trim()], children: [] };
+        i += 1;
+        while (i < lines.length) {
+          const line = lines[i];
+          if (!line.trim()) {
+            if (i + 1 < lines.length && lines[i + 1].trim() && indentOf(lines[i + 1]) > indent) { i += 1; continue; }
+            break;
+          }
+          const deeper = indentOf(line) > indent;
+          if (deeper && MD_LIST.test(line)) { const sub = readList(lines, i); item.children.push(sub.block); i = sub.next; continue; }
+          if (deeper && MD_FENCE.test(line)) { const code = readFence(lines, i); item.children.push(code.block); i = code.next; continue; }
+          if (MD_LIST.test(line) || (!deeper && startsBlock(lines, i))) break;
+          // Text after a nested block starts a new paragraph inside the item.
+          if (item.children.length) item.children.push({ type: "p", text: line.trim() });
+          else item.text.push(line.trim());
+          i += 1;
+        }
+        items.push(item);
+      }
+      return { block: { type: "list", ordered, start: ordered ? parseInt(first[2], 10) : 1, items }, next: i };
+    }
+    function parseBlocks(source) {
+      const lines = String(source || "").split("\n");
+      const blocks = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { i += 1; continue; }
+        let match;
+        if (MD_FENCE.test(line)) { const code = readFence(lines, i); blocks.push(code.block); i = code.next; continue; }
+        if ((match = MD_HEADING.exec(line))) { blocks.push({ type: "h", level: match[1].length, text: match[2] }); i += 1; continue; }
+        if (MD_RULE.test(line)) { blocks.push({ type: "hr" }); i += 1; continue; }
+        if (MD_QUOTE.test(line)) {
+          const body = [];
+          while (i < lines.length && MD_QUOTE.test(lines[i])) { body.push(lines[i].replace(/^ {0,3}> ?/, "")); i += 1; }
+          blocks.push({ type: "quote", children: parseBlocks(body.join("\n")) });
+          continue;
+        }
+        if (isTable(lines, i)) {
+          const head = tableCells(line);
+          const rows = [];
+          i += 2;
+          while (i < lines.length && lines[i].trim() && lines[i].includes("|")) { rows.push(tableCells(lines[i])); i += 1; }
+          blocks.push({ type: "table", head, rows });
+          continue;
+        }
+        if (MD_LIST.test(line)) { const list = readList(lines, i); blocks.push(list.block); i = list.next; continue; }
+        const body = [line.trim()];
+        i += 1;
+        while (i < lines.length && lines[i].trim() && !startsBlock(lines, i)) { body.push(lines[i].trim()); i += 1; }
+        blocks.push({ type: "p", text: joinLines(body) });
+      }
+      return blocks;
+    }
+
+    const MD_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(?<![\w*])\*(?=\S)([^*]+?)\*(?![\w*])|(?<![\w_])_(?=\S)([^_]+?)_(?![\w_])|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"，。；：！？）])/g;
+    function link(href, children, key) {
+      return /^https?:\/\//i.test(href)
+        ? h("a", { key, href, target: "_blank", rel: "noopener noreferrer" }, children)
+        : h("span", { key }, children);
+    }
+    function inline(text) {
+      const out = [];
+      let last = 0;
+      let match;
+      const re = new RegExp(MD_INLINE.source, "g");
+      while ((match = re.exec(text))) {
+        if (match.index > last) out.push(text.slice(last, match.index).replace(/\\([\\`*_[\]()#|>-])/g, "$1"));
+        const key = out.length;
+        if (match[1]) out.push(h("code", { key }, match[2].trim()));
+        else if (match[3] || match[4]) out.push(h("strong", { key }, inline(match[3] || match[4])));
+        else if (match[5]) out.push(link(match[6], inline(match[5]), key));
+        else if (match[7] || match[8]) out.push(h("em", { key }, inline(match[7] || match[8])));
+        else if (match[9]) out.push(link(match[9], match[9], key));
+        last = re.lastIndex;
+      }
+      if (last < text.length) out.push(text.slice(last).replace(/\\([\\`*_[\]()#|>-])/g, "$1"));
+      return out;
+    }
+    function renderBlock(block, key) {
+      switch (block.type) {
+        case "h": return h("h" + Math.min(block.level + 1, 6), { key }, inline(block.text));
+        case "hr": return h("hr", { key });
+        case "code": return h("pre", { key }, h("code", { "data-lang": block.lang || undefined }, block.text));
+        case "quote": return h("blockquote", { key }, block.children.map(renderBlock));
+        case "table": {
+          const width = Math.max(block.head.length, ...block.rows.map((row) => row.length));
+          const fill = (row) => Array.from({ length: width }, (_, i) => row[i] || "");
+          return h("div", { key, className: "si-md-table" }, h("table", null,
+            h("thead", null, h("tr", null, fill(block.head).map((cell, i) => h("th", { key: i }, inline(cell))))),
+            h("tbody", null, block.rows.map((row, r) => h("tr", { key: r }, fill(row).map((cell, i) => h("td", { key: i }, inline(cell))))))
+          ));
+        }
+        case "list": return h(block.ordered ? "ol" : "ul", { key, start: block.ordered && block.start !== 1 ? block.start : undefined },
+          block.items.map((item, i) => h("li", { key: i }, inline(joinLines(item.text)), item.children.map(renderBlock))));
+        default: return h("p", { key }, inline(block.text));
+      }
+    }
+    function renderMarkdown(source) {
+      return parseBlocks(source).map(renderBlock);
+    }
+
     function icon(d, size) {
       return h("svg", { viewBox: "0 0 16 16", width: size || 16, height: size || 16, fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d }));
     }
@@ -128,8 +287,8 @@ window.__ModuleLoader__.load({
       ".si-spacer{flex:1 1 auto}",
       ".si-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
       ".si-insert{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 12px;border:1px solid var(--si-line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background-color var(--si-dur-1)}",
-      ".si-insert:hover:not(:disabled){background:var(--si-hover)}",
-      ".si-insert:disabled{opacity:.5;cursor:not-allowed}",
+      ".si-insert:hover:not(:disabled,[aria-disabled=true]){background:var(--si-hover)}",
+      ".si-insert:is(:disabled,[aria-disabled=true]){opacity:.5;cursor:not-allowed}",
       ".si-note{padding:0 16px 8px;font-size:12px;color:var(--dsw-alias-state-error-primary,var(--si-fg))}",
       ".si-list>.si-state{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:24px 0}",
       ".si-close{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;transition:background-color var(--si-dur-1)}",
@@ -155,8 +314,27 @@ window.__ModuleLoader__.load({
       ".si-desc{color:var(--si-fg2);font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}",
       ".si-meta{margin-top:4px;font-size:11px;line-height:1.4;color:var(--si-fg2)}",
       ".si-detail-path{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg2);padding:0 16px 8px;flex:0 0 auto}",
-      ".si-lead{margin:0;padding:0 16px 8px;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;max-height:4.8em;overflow:hidden}",
-      ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;max-width:72ch;color:var(--si-fg);flex:1 1 auto}",
+      ".si-lead{margin:0 16px 8px;padding:0;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+      ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;font-size:13px;line-height:1.7;color:var(--si-fg);flex:1 1 auto;overflow-wrap:anywhere}",
+      ".si-doc>*{max-width:72ch}",
+      ".si-doc :is(p,ul,ol,pre,blockquote,hr,.si-md-table){margin:0 0 12px}",
+      ".si-doc>:first-child{margin-top:0}",
+      ".si-doc :is(h2,h3,h4,h5,h6){margin:20px 0 8px;font-weight:600;line-height:1.4}",
+      ".si-doc h2{font-size:15px}.si-doc h3{font-size:14px}.si-doc :is(h4,h5,h6){font-size:13px}",
+      ".si-doc :is(ul,ol){padding-left:20px}",
+      ".si-doc li{margin:2px 0}",
+      ".si-doc li>:is(ul,ol,pre,p){margin:4px 0}",
+      ".si-doc code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:6px;background:var(--si-hover)}",
+      ".si-doc pre{max-width:100%;padding:12px;border-radius:10px;background:var(--si-hover);overflow:auto}",
+      ".si-doc pre code{display:block;padding:0;background:none;white-space:pre;overflow-wrap:normal}",
+      ".si-doc blockquote{padding:0 0 0 12px;border-left:2px solid var(--si-line);color:var(--si-fg2)}",
+      ".si-doc blockquote>:last-child{margin-bottom:0}",
+      ".si-doc hr{border:0;border-top:1px solid var(--si-line)}",
+      ".si-doc .si-md-table{max-width:100%;overflow-x:auto}",
+      ".si-doc table{border-collapse:collapse;font-size:12px;line-height:1.5}",
+      ".si-doc :is(th,td){padding:4px 8px;border:1px solid var(--si-line);text-align:left;vertical-align:top;overflow-wrap:normal;min-width:4em}",
+      ".si-doc th{font-weight:600;background:var(--si-hover)}",
+      ".si-doc a{color:var(--si-accent);text-decoration:underline;text-underline-offset:2px}",
       ".si-state{padding:24px 16px;color:var(--si-fg2);font-size:12px}",
       ".si-state.si-loading{opacity:0;animation:si-fade-in 150ms var(--si-ease-out) 200ms both}",
       "@keyframes si-fade-in{to{opacity:1}}",
@@ -204,7 +382,7 @@ window.__ModuleLoader__.load({
             if (!cancelled) setState({ loading: false, error: "", data });
           })
           .catch((error) => {
-            if (!cancelled) setState({ loading: false, error: t.loadFailed + (error && error.message ? " · " + error.message : ""), data: null });
+            if (!cancelled) setState({ loading: false, error: t.loadFailed, data: null });
           });
         return () => { cancelled = true; };
       }, [refresh]);
@@ -222,6 +400,7 @@ window.__ModuleLoader__.load({
       const [doc, setDoc] = useState({ loading: false, error: "", content: "", path: "" });
       const [nav, setNav] = useState("");
       const docView = useMemo(() => splitDoc(doc.content), [doc.content]);
+      const docNodes = useMemo(() => renderMarkdown(docView.body), [docView.body]);
       const menuRef = useRef(null);
       const dialogRef = useRef(null);
       const searchRef = useRef(null);
@@ -342,7 +521,7 @@ window.__ModuleLoader__.load({
         return skills.filter((skill) => {
           if (cat !== ALL && !inCategory(skill, cat)) return false;
           if (!term) return true;
-          return (skill.name + " " + (skill.description || "")).toLowerCase().includes(term);
+          return (skill.name + " " + (skill.summaryZh || "") + " " + (skill.description || "")).toLowerCase().includes(term);
         });
       }, [skills, committed, cat]);
 
@@ -410,7 +589,7 @@ window.__ModuleLoader__.load({
           })
           .catch((error) => {
             if (controller.signal.aborted || docRequest.current !== controller) return;
-            setDoc({ loading: false, error: t.readFailed + (error && error.message ? " · " + error.message : ""), content: "", path: skill.path || "" });
+            setDoc({ loading: false, error: t.readFailed, content: "", path: skill.path || "" });
           });
       }
 
@@ -459,13 +638,17 @@ window.__ModuleLoader__.load({
         }, key === ALL ? t.all : categoryLabel(t, key));
       }
 
-      const canInsert = selected && selected.invocable === true && inputActions && typeof inputActions.insertText === "function" && typeof inputActions.captureInsertion === "function";
+      const composerReady = !!(inputActions && typeof inputActions.insertText === "function" && typeof inputActions.captureInsertion === "function");
+      const canInsert = selected && selected.invocable === true && composerReady;
+      // Keep the slot so a missing button never reads as a bug; the reason lives in the tooltip.
+      const insertBlocked = selected && composerReady && !canInsert ? (SOURCE_ORDER.indexOf(selected.source) === -1 ? t.fromCodex : t.userOnly) : "";
       const closeButton = h("button", { className: "si-close", type: "button", "aria-label": t.close, onClick: close }, icon(ICON_CLOSE));
       const head = selected ? h("div", { className: "si-head" },
         h("button", { type: "button", className: "si-close", ref: backRef, "aria-label": t.back, onClick: back }, icon(ICON_BACK)),
         h("h1", { className: "si-title", id: "si-title" }, selected.name),
         h("span", { className: "si-spacer" }),
-        canInsert ? h("button", { type: "button", className: "si-insert", disabled: inputBusy, onClick: () => insertSkill(selected) }, icon(ICON_INSERT, 14), t.insert) : null,
+        canInsert ? h("button", { type: "button", className: "si-insert", disabled: inputBusy, onClick: () => insertSkill(selected) }, icon(ICON_INSERT, 14), t.insert)
+          : insertBlocked ? h("button", { type: "button", className: "si-insert", "aria-disabled": "true", title: insertBlocked, "aria-label": t.insert + " · " + insertBlocked }, icon(ICON_INSERT, 14), t.insert) : null,
         closeButton
       ) : h("div", { className: "si-head" },
         h("h1", { className: "si-title", id: "si-title" }, t.title),
@@ -479,9 +662,9 @@ window.__ModuleLoader__.load({
         insertError ? h("div", { className: "si-note", role: "status" }, insertError) : null,
         doc.loading ? h("div", { className: "si-state" }, t.reading) : null,
         doc.error ? h("div", { className: "si-state" }, doc.error, h("button", { type: "button", onClick: () => pick(selected) }, t.retry)) : null,
-        !doc.loading && !doc.error && docView.meta.description ? h("p", { className: "si-lead" }, docView.meta.description) : null,
+        !doc.loading && !doc.error && docView.meta.description ? h("p", { className: "si-lead", title: docView.meta.description }, inline(docView.meta.description)) : null,
         doc.path ? h("div", { className: "si-detail-path" }, doc.path) : null,
-        !doc.loading && !doc.error ? h("pre", { className: "si-doc" }, docView.body) : null
+        !doc.loading && !doc.error ? h("div", { className: "si-doc" }, docNodes) : null
       ) : null;
 
       const browser = h("div", { className: "si-browser" + (nav === "back" ? " si-in-back" : ""), "aria-busy": state.loading ? "true" : "false" },
@@ -539,9 +722,10 @@ window.__ModuleLoader__.load({
             onClick: () => pick(skill)
           },
             h("div", { className: "si-name" }, skill.name),
-            h("p", { className: "si-desc" }, skill.description || "—"),
+            h("p", { className: "si-desc" }, (t.zh && skill.summaryZh) || skill.description || "—"),
             cardMeta(skill)
-          )) : h("div", { className: "si-state" }, t.empty, filtering ? h("button", { type: "button", onClick: clearFilters }, t.clear) : null)
+          )) : !skills.length ? h("div", { className: "si-state" }, t.noSkills, h("button", { type: "button", onClick: refresh }, t.retry))
+          : h("div", { className: "si-state" }, t.empty, filtering ? h("button", { type: "button", onClick: clearFilters }, t.clear) : null)
         ) : null
       );
 

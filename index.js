@@ -6,7 +6,8 @@
  * The browser half fetches /plugins/dsh-skills-index/skills and /skill.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 
 export const name = "skills-index";
@@ -15,6 +16,18 @@ const ROUTE = "/plugins/dsh-skills-index";
 const HOME = homedir();
 const MAX_BODY = 262144;
 const DEFAULT_EXTRA_ROOTS = [{ id: "codex", dir: "~/.codex/skills" }];
+const SUMMARIES_FILE = join(dirname(fileURLToPath(import.meta.url)), "summaries.zh.json");
+
+/** One-line Chinese summaries keyed by skill name; missing or broken file means none. */
+let summaries = null;
+async function loadSummaries() {
+  if (summaries) return summaries;
+  try {
+    const parsed = JSON.parse(await readFile(SUMMARIES_FILE, "utf8"));
+    summaries = parsed && typeof parsed === "object" ? parsed : {};
+  } catch { summaries = {}; }
+  return summaries;
+}
 
 function expandHome(path) {
   const text = String(path || "");
@@ -163,6 +176,8 @@ export function apply(ctx, config = {}) {
 
   async function handleList(host, res) {
     const { items } = await withView(host, (view) => catalog(host.skills, view));
+    const zh = await loadSummaries();
+    for (const item of items) if (typeof zh[item.name] === "string") item.summaryZh = zh[item.name];
     items.sort((a, b) => a.name.localeCompare(b.name));
     writeJson(res, 200, { ok: true, groups: groupOrder, skills: items });
   }

@@ -10,7 +10,11 @@
     "url": "git+https://github.com/BoxerAndy/dsh-skills-index.git"
   },
   "homepage": "https://github.com/BoxerAndy/dsh-skills-index#readme",
-  "keywords": ["dsh-plugin", "deepseek-harness", "skills"],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "skills"
+  ],
   "engines": {
     "dsh": "^0.2.2-rc.3 || ^0.2.3-alpha.2"
   },
@@ -23,6 +27,7 @@
   "files": [
     "index.js",
     "client.js",
+    "summaries.zh.json",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -30,11 +35,15 @@
     "LICENSE"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   }
 }
