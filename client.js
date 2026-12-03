@@ -58,12 +58,30 @@ window.__ModuleLoader__.load({
       if (!text.startsWith("---\n")) return { meta, body: text };
       const end = text.indexOf("\n---", 3);
       if (end === -1) return { meta, body: text };
+      // Block scalars (description: >- / |) continue on indented lines.
+      let key = "";
+      let block = null;
+      const flush = () => {
+        if (block) meta[block.key] = block.lines.join(" ").replace(/\s+/g, " ").trim();
+        block = null;
+      };
       for (const line of text.slice(4, end).split("\n")) {
+        if (block) {
+          if (/^\s+\S/.test(line)) { block.lines.push(line.trim()); continue; }
+          if (line.trim() === "") continue;
+          flush();
+        }
         const match = /^([A-Za-z0-9_.-]+):\s*(.*)$/.exec(line);
         if (!match) continue;
-        const value = match[2].trim().replace(/^["']|["']$/g, "");
-        if (value) meta[match[1]] = value;
+        key = match[1];
+        const raw = match[2].trim();
+        if (/^[>|][-+]?$/.test(raw)) block = { key, lines: [] };
+        else {
+          const value = raw.replace(/^["']|["']$/g, "");
+          if (value) meta[key] = value;
+        }
       }
+      flush();
       return { meta, body: text.slice(end + 4).replace(/^\n+/, "") };
     }
 
@@ -137,7 +155,7 @@ window.__ModuleLoader__.load({
       ".si-desc{color:var(--si-fg2);font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}",
       ".si-meta{margin-top:4px;font-size:11px;line-height:1.4;color:var(--si-fg2)}",
       ".si-detail-path{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--si-fg2);padding:0 16px 8px;flex:0 0 auto}",
-      ".si-lead{margin:0;padding:0 16px 8px;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+      ".si-lead{margin:0;padding:0 16px 8px;font-size:13px;line-height:1.6;color:var(--si-fg2);max-width:72ch;flex:0 0 auto;max-height:4.8em;overflow:hidden}",
       ".si-doc{margin:0;padding:0 16px 16px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;max-width:72ch;color:var(--si-fg);flex:1 1 auto}",
       ".si-state{padding:24px 16px;color:var(--si-fg2);font-size:12px}",
       ".si-state.si-loading{opacity:0;animation:si-fade-in 150ms var(--si-ease-out) 200ms both}",
